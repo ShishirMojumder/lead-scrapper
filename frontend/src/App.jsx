@@ -1168,14 +1168,6 @@ function SearchesScreen({ onRunJob }) {
     setSaving(false);
   }
 
-  const examples = [
-    { query:"dentist Dhaka",      tags:[["tag-reviews","Low Reviews"],["tag-gmb","No GMB"]], lastRun:"Apr 23, 2026", count:47 },
-    { query:"plumber Houston TX", tags:[["tag-website","Weak Website"],["tag-reviews","Low Reviews"]], lastRun:"Apr 24, 2026", count:62 },
-    { query:"beauty salon London",tags:[["tag-gmb","No GMB"],["tag-website","Weak Website"]], lastRun:"Apr 20, 2026", count:31 },
-    { query:"gym Dubai Marina",   tags:[["tag-gmb","No GMB"],["tag-reviews","Low Reviews"]], lastRun:"Apr 18, 2026", count:19 },
-  ];
-  const displayItems = searches.length > 0 ? searches : examples.map((e,i) => ({ ...e, id:"example-"+i, _example:true }));
-
   return (
     <div className="screen active" id="screen-searches">
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
@@ -1212,31 +1204,30 @@ function SearchesScreen({ onRunJob }) {
       )}
 
       <div className="search-grid">
-        {displayItems.map((s, i) => {
-          const tags = s.tags || examples[i % examples.length]?.tags || [];
-          const lastRun = s.lastRunAt ? fmtTime(s.lastRunAt) : (s.lastRun || "—");
+        {searches.length === 0 && !showForm && (
+          <div style={{ gridColumn:"1/-1", textAlign:"center", padding:"48px 0", color:"var(--text3)" }}>
+            <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style={{ margin:"0 auto 12px", display:"block" }}><path d="M6 12h24M6 18h16M6 24h20" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+            <div style={{ fontSize:14, fontWeight:600, color:"var(--text2)", marginBottom:6 }}>No saved searches yet</div>
+            <div style={{ fontSize:12, lineHeight:1.6 }}>Click "+ New Search" to save a keyword.<br/>Run it anytime for fresh leads.</div>
+          </div>
+        )}
+        {searches.map((s) => {
+          const lastRun = s.lastRunAt ? fmtTime(s.lastRunAt) : "—";
           const count   = s.count || 0;
-          const isExample = s._example;
           return (
-            <div key={s.id || i} className="search-card">
+            <div key={s.id} className="search-card">
               <div className="search-kw">{s.name || s.query}</div>
               {s.name && s.query && <div style={{ fontSize:11, color:"var(--text3)", marginBottom:6 }}>{s.query} · max {s.maxReviews} reviews</div>}
-              <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginBottom:8 }}>
-                {tags.map(([cls,label],j) => <span key={j} className={`tag ${cls}`}>{label}</span>)}
-              </div>
               <div className="search-meta">Last run: {lastRun}</div>
               <div className="search-count">{count}</div>
               <div className="search-count-label">leads found</div>
               <div className="search-actions">
-                <button className="run-btn" disabled={running === s.id}
-                  onClick={() => isExample ? alert(`Would run: "${s.query}"`) : runSearch(s)}>
+                <button className="run-btn" disabled={running === s.id} onClick={() => runSearch(s)}>
                   {running === s.id ? "Running…" : "▶ Run Now"}
                 </button>
-                {!isExample && (
-                  <button className="icon-btn" title="Delete" style={{ color:"var(--hot)" }} onClick={() => deleteSearch(s.id)}>
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 4h9M5 4V3h3v1M4 4l.5 6.5h4L9 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                  </button>
-                )}
+                <button className="icon-btn" title="Delete" style={{ color:"var(--hot)" }} onClick={() => deleteSearch(s.id)}>
+                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 4h9M5 4V3h3v1M4 4l.5 6.5h4L9 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                </button>
               </div>
             </div>
           );
@@ -1252,89 +1243,66 @@ function SearchesScreen({ onRunJob }) {
 }
 
 /* ═══════════════════════════════════════════
-   OUTREACH CENTER (UI only — no backend yet)
+   OUTREACH CENTER
 ═══════════════════════════════════════════ */
-const QUEUE_DATA = {
-  queued: [
-    {name:"Harbor Dental Clinic", email:"info@harbordental.com",     time:"Scheduled 5:00 PM"},
-    {name:"Lakeshore Yoga Studio",email:"hello@lakeshoreyoga.co.uk", time:"Scheduled 5:15 PM"},
-    {name:"Bloom Beauty Studio",  email:"bloom@studio.co",           time:"Scheduled 6:00 PM"},
-    {name:"Vitality Chiropractic",email:"dr.vitality@gmail.com",     time:"Scheduled 6:30 PM"},
-    {name:"Peak Fitness Dubai",   email:"contact@peakfit.ae",        time:"Scheduled 7:00 PM"},
-  ],
-  sent: [
-    {name:"Peak Fitness Dubai",   email:"contact@peakfit.ae",  time:"Today 3:12 PM"},
-    {name:"Rustic Fork Restaurant",email:"owner@rusticfork.com",time:"Today 2:45 PM"},
-    {name:"Bloom Beauty Studio",  email:"bloom@studio.co",      time:"Today 1:30 PM"},
-    {name:"Vitality Chiropractic",email:"dr.vitality@gmail.com",time:"Yesterday 4:00 PM"},
-  ],
-  failed: [
-    {name:"Mountain View Plumbing",email:"—",time:"Today 11:00 AM"},
-    {name:"Northside Auto Repair", email:"—",time:"Yesterday 9:45 AM"},
-  ],
-};
-
 function OutreachScreen() {
-  const [qTab, setQTab]     = useState("queued");
+  const [qTab, setQTab] = useState("queued");
   const [throttle, setThrottle] = useState(3);
-  const items    = QUEUE_DATA[qTab] || [];
-  const badgeCls = {queued:"sb-queued",sent:"sb-sent",failed:"sb-failed"}[qTab];
-  const badgeLbl = {queued:"Queued",sent:"Sent",failed:"Failed"}[qTab];
+  const [accounts, setAccounts] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("emailAccounts") || "[]"); } catch { return []; }
+  });
+
+  function saveAccounts(next) { setAccounts(next); localStorage.setItem("emailAccounts", JSON.stringify(next)); }
+  function removeAccount(email) { saveAccounts(accounts.filter(a => a.email !== email)); }
+  function toggleAccount(email) { saveAccounts(accounts.map(a => a.email === email ? { ...a, active: !a.active } : a)); }
+
   return (
     <div className="screen active" id="screen-outreach">
       <div className="out-col">
         <div>
           <div className="section-title">Email Accounts</div>
-          <div style={{ fontSize:12, color:"var(--text3)", marginTop:-4 }}>3 accounts connected</div>
+          <div style={{ fontSize:12, color:"var(--text3)", marginTop:-4 }}>{accounts.filter(a=>a.active).length} active · manage in Email Accounts tab</div>
         </div>
-        {[
-          {email:"outreach1@agencymail.com",limit:50,sent:32,fill:64,cls:"warn",on:true},
-          {email:"leads@growthpulse.io",    limit:100,sent:7,fill:7,cls:"",on:true},
-          {email:"noreply@campaigndesk.com",limit:30,sent:30,fill:100,cls:"full",on:false},
-        ].map(a => (
-          <div key={a.email} className="acct-card">
-            <div className="acct-top">
-              <div>
-                <div className="acct-email">{a.email}</div>
-                <div className="acct-limit">{a.limit} emails/day · {a.sent} sent today</div>
-              </div>
-              <label className="toggle"><input type="checkbox" defaultChecked={a.on} /><span className="toggle-slider"/></label>
-            </div>
-            <div className="usage-track"><div className={`usage-fill ${a.cls}`} style={{ width:`${a.fill}%` }} /></div>
-            <div style={{ fontSize:10, color:a.cls==="full"?"var(--hot)":"var(--text3)" }}>
-              {a.sent}/{a.limit}{a.cls==="full" ? " — Limit reached" : " used"}
-            </div>
+        {accounts.length === 0 ? (
+          <div style={{ padding:"24px 0", textAlign:"center", color:"var(--text3)", fontSize:12, lineHeight:1.7 }}>
+            No accounts yet.<br/>Go to <strong>Email Accounts</strong> tab to add yours.
           </div>
-        ))}
-        <button className="add-acct-btn">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
-          Add Outlook Account
-        </button>
+        ) : accounts.map(a => {
+          const fill = Math.round((a.sent || 0) / (a.limit || 50) * 100);
+          const cls  = fill >= 100 ? "full" : fill >= 70 ? "warn" : "";
+          return (
+            <div key={a.email} className="acct-card">
+              <div className="acct-top">
+                <div>
+                  <div className="acct-email">{a.email}</div>
+                  <div className="acct-limit">{a.limit} emails/day · {a.sent || 0} sent today</div>
+                </div>
+                <label className="toggle">
+                  <input type="checkbox" checked={!!a.active} onChange={() => toggleAccount(a.email)} />
+                  <span className="toggle-slider"/>
+                </label>
+              </div>
+              <div className="usage-track"><div className={`usage-fill ${cls}`} style={{ width:`${Math.min(fill,100)}%` }} /></div>
+              <div style={{ fontSize:10, color:cls==="full"?"var(--hot)":"var(--text3)" }}>
+                {a.sent||0}/{a.limit}{cls==="full" ? " — Limit reached" : " used"}
+              </div>
+            </div>
+          );
+        })}
       </div>
       <div className="out-col">
         <div className="section-title">Sending Queue</div>
         <div className="tab-row">
-          {[["queued","Queued",5],["sent","Sent",24],["failed","Failed",2]].map(([id,label,count]) => (
+          {[["queued","Queued",0],["sent","Sent",0],["failed","Failed",0]].map(([id,label,count]) => (
             <button key={id} className={`tab-btn${qTab===id?" active":""}`} onClick={() => setQTab(id)}>
               {label} <span style={{ fontSize:10, marginLeft:3, opacity:0.7 }}>{count}</span>
             </button>
           ))}
         </div>
-        {items.map((q,i) => (
-          <div key={i} className="queue-row">
-            <div>
-              <div className="queue-name">{q.name}</div>
-              <div className="queue-email">{q.email}</div>
-            </div>
-            <div className="queue-time">{q.time}</div>
-            <span className={`status-badge ${badgeCls}`}>{badgeLbl}</span>
-          </div>
-        ))}
+        <div style={{ padding:"32px 0", textAlign:"center", color:"var(--text3)", fontSize:12, lineHeight:1.7 }}>
+          Queue integration coming soon.<br/>Use <strong>Lead Finder → Cold Email tab</strong> to send emails now.
+        </div>
         <div className="bulk-bar">
-          <div className="bulk-top">
-            <button className="btn-primary" style={{ flex:1, fontSize:12, padding:"8px 12px" }}>Send Selected</button>
-            <button className="btn-secondary" style={{ flex:1, fontSize:12 }}>↻ Auto-rotate</button>
-          </div>
           <div className="throttle-row">
             <label>Throttle:</label>
             <input type="range" min="1" max="10" value={throttle} onChange={e => setThrottle(e.target.value)} />
@@ -1347,42 +1315,99 @@ function OutreachScreen() {
 }
 
 /* ═══════════════════════════════════════════
-   EMAIL ACCOUNTS SCREEN (UI only)
+   EMAIL ACCOUNTS SCREEN
 ═══════════════════════════════════════════ */
 function EmailAccountsScreen() {
+  const [accounts, setAccounts] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("emailAccounts") || "[]"); } catch { return []; }
+  });
+  const [newEmail, setNewEmail] = useState("");
+  const [newLimit, setNewLimit] = useState(50);
+  const [adding, setAdding]     = useState(false);
+
+  function saveAccounts(next) { setAccounts(next); localStorage.setItem("emailAccounts", JSON.stringify(next)); }
+
+  function addAccount() {
+    const email = newEmail.trim().toLowerCase();
+    if (!email || !email.includes("@")) return;
+    if (accounts.find(a => a.email === email)) return;
+    saveAccounts([...accounts, { email, limit: Number(newLimit), sent: 0, active: true }]);
+    setNewEmail(""); setNewLimit(50); setAdding(false);
+  }
+
+  function removeAccount(email) { saveAccounts(accounts.filter(a => a.email !== email)); }
+  function updateLimit(email, limit) { saveAccounts(accounts.map(a => a.email === email ? { ...a, limit: Number(limit) } : a)); }
+  function toggleAccount(email) { saveAccounts(accounts.map(a => a.email === email ? { ...a, active: !a.active } : a)); }
+
   return (
     <div className="screen active" id="screen-email">
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
         <div>
           <div style={{ fontFamily:"var(--font-head)", fontSize:22, fontWeight:700 }}>Email Accounts</div>
-          <div style={{ fontSize:12, color:"var(--text3)", marginTop:2 }}>Manage connected accounts for cold outreach</div>
+          <div style={{ fontSize:12, color:"var(--text3)", marginTop:2 }}>Manage your sending accounts for cold outreach</div>
         </div>
-        <button className="outlook-btn">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="3" width="10" height="10" rx="1.5" fill="white" fillOpacity=".9"/><path d="M6 6.5a2 2 0 100 3 2 2 0 000-3z" fill="#0072C6"/></svg>
-          Connect Outlook Account
+        <button className="btn-primary" style={{ fontSize:13, padding:"9px 18px" }} onClick={() => setAdding(v => !v)}>
+          {adding ? "✕ Cancel" : "+ Add Account"}
         </button>
       </div>
-      <div className="email-table">
-        <div className="et-head">
-          {["Account","Daily Limit","Sent Today","Status","History","Remove"].map(h => (
-            <div key={h} className="et-hcell">{h}</div>
-          ))}
-        </div>
-        {[
-          {email:"outreach1@agencymail.com",limit:50,sent:32,color:"var(--amber)",on:true},
-          {email:"leads@growthpulse.io",    limit:100,sent:7,color:"var(--success)",on:true},
-          {email:"noreply@campaigndesk.com",limit:30,sent:30,color:"var(--hot)",on:false},
-        ].map(a => (
-          <div key={a.email} className="et-row">
-            <div className="et-cell et-email">{a.email}</div>
-            <div className="et-cell"><input className="et-limit-input" type="number" defaultValue={a.limit} min="1" max="500" /></div>
-            <div className="et-cell" style={{ fontWeight:600, color:a.color }}>{a.sent}</div>
-            <div className="et-cell"><label className="toggle"><input type="checkbox" defaultChecked={a.on}/><span className="toggle-slider"/></label></div>
-            <div className="et-cell"><button className="hist-btn">View →</button></div>
-            <div className="et-cell"><button className="remove-btn">Remove</button></div>
+
+      {adding && (
+        <div className="card" style={{ display:"flex", gap:10, alignItems:"flex-end", flexWrap:"wrap" }}>
+          <div style={{ flex:2, minWidth:200 }}>
+            <div className="form-label">Email Address</div>
+            <input className="form-input" type="email" placeholder="yourname@gmail.com" value={newEmail}
+              onChange={e => setNewEmail(e.target.value)} onKeyDown={e => e.key === "Enter" && addAccount()} />
           </div>
-        ))}
-      </div>
+          <div style={{ flex:1, minWidth:120 }}>
+            <div className="form-label">Daily Limit</div>
+            <input className="form-input" type="number" min="1" max="500" value={newLimit}
+              onChange={e => setNewLimit(e.target.value)} />
+          </div>
+          <button className="btn-primary" style={{ padding:"10px 20px", whiteSpace:"nowrap" }} onClick={addAccount}
+            disabled={!newEmail.trim() || !newEmail.includes("@")}>
+            Add Account
+          </button>
+        </div>
+      )}
+
+      {accounts.length === 0 ? (
+        <div className="card" style={{ textAlign:"center", padding:"48px 0", color:"var(--text3)" }}>
+          <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style={{ margin:"0 auto 12px", display:"block" }}><rect x="3" y="8" width="30" height="21" rx="3" stroke="currentColor" strokeWidth="1.6"/><path d="M3 13l15 10L33 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+          <div style={{ fontSize:14, fontWeight:600, color:"var(--text2)", marginBottom:6 }}>No email accounts yet</div>
+          <div style={{ fontSize:12, lineHeight:1.6 }}>Click "+ Add Account" to add your Gmail or any email address.</div>
+        </div>
+      ) : (
+        <div className="email-table">
+          <div className="et-head">
+            {["Account","Daily Limit","Sent Today","Active","Remove"].map(h => (
+              <div key={h} className="et-hcell">{h}</div>
+            ))}
+          </div>
+          {accounts.map(a => {
+            const sentColor = (a.sent||0) >= a.limit ? "var(--hot)" : (a.sent||0) >= a.limit*0.7 ? "var(--amber)" : "var(--success)";
+            return (
+              <div key={a.email} className="et-row">
+                <div className="et-cell et-email">{a.email}</div>
+                <div className="et-cell">
+                  <input className="et-limit-input" type="number" defaultValue={a.limit} min="1" max="500"
+                    onBlur={e => updateLimit(a.email, e.target.value)} />
+                </div>
+                <div className="et-cell" style={{ fontWeight:600, color:sentColor }}>{a.sent || 0}</div>
+                <div className="et-cell">
+                  <label className="toggle">
+                    <input type="checkbox" checked={!!a.active} onChange={() => toggleAccount(a.email)} />
+                    <span className="toggle-slider"/>
+                  </label>
+                </div>
+                <div className="et-cell">
+                  <button className="remove-btn" onClick={() => removeAccount(a.email)}>Remove</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="card" style={{ fontSize:12, color:"var(--text2)", lineHeight:1.7 }}>
         <div className="card-title">Tips</div>
         <strong>Warm up new accounts</strong> before sending at full capacity — start at 5–10/day for 2 weeks. Auto-rotate sending across active accounts to maximize deliverability.

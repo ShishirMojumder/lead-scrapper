@@ -68,9 +68,17 @@ const worker = new Worker(
       });
     }
 
-    // 3. Match + classify GMB
+    // 3. Match + classify GMB using ALL maps leads (not review-filtered)
+    // so businesses with GMB but reviews > maxReviews aren't falsely marked "no GMB"
     await log(jobId, `Classifying GMB status...`);
-    const classifiedLeads = matchAndClassify(mapsLeads, organicLeads);
+    const allClassified = matchAndClassify(allMapsLeads, organicLeads);
+    // Keep: has_gmb only if reviews <= maxReviews; always keep no-gmb leads
+    const mapsIdSet = new Set(mapsLeads.map(l => l.placeId).filter(Boolean));
+    const classifiedLeads = allClassified.filter(l => {
+      if (l.gmbStatus !== "has_gmb") return true;          // no-gmb leads always kept
+      if (!l.placeId) return (l.reviews ?? 9999) <= maxReviews;
+      return mapsIdSet.has(l.placeId);                     // only maps leads that passed filter
+    });
 
     // 4. Deduplicate
     const leads = deduplicateLeads(
